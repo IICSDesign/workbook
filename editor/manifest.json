@@ -1,0 +1,5 @@
+{"api":1,"modules":{
+ "planning":{"label":"Plan & Storyboard","version":"1.0.0","api":1,"entry":"modules/planning/1.0.0/index.js","owns":["planning"],"sectionVersion":1},
+ "vellum":{"label":"Vellum","version":"1.0.0","api":1,"entry":"modules/vellum/1.0.0/index.js","owns":[],"sectionVersion":1},
+ "animator":{"label":"Animator","version":"1.0.0","api":1,"entry":"modules/animator/1.0.0/index.js","owns":["animation"],"sectionVersion":1}
+}}

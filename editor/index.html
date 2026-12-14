@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Vellum Studio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0e1014;--p:#14171c;--l:#262a33;--t:#e6e8ee;--m:#98a0b3;--a:#2f54d6;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--t);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+button,select,input{font:inherit;color:inherit}
+button,select{height:30px;padding:0 11px;border:1px solid #2c313c;border-radius:8px;background:#1b1e25;cursor:pointer}
+button:hover{background:#242833}button.on{background:var(--a);border-color:var(--a);color:#fff}
+input{background:#12151a;border:1px solid #2c313c;border-radius:6px;height:28px;padding:0 6px;min-width:0}
+input[type=color]{padding:1px;width:34px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 14px;background:var(--p);border-bottom:1px solid var(--l)}
+.sp{flex:1}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pad{padding:14px 18px;display:flex;flex-direction:column;gap:12px}
+.card{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--p);border:1px solid var(--l);border-radius:10px;padding:8px 10px}
+.hint{color:var(--m);font-size:12px;margin:0}h3{margin:6px 0 0}
+#main{flex:1;min-height:0;overflow:auto}#log{padding:6px 14px;border-top:1px solid var(--l);color:var(--m);font-size:12px;background:var(--p)}
+</style></head>
+<body>
+<div class="bar"><b>Vellum Studio</b><span id="nav" class="row"></span><span class="sp"></span><button id="rs">Reset project</button></div>
+<div id="main"><div class="pad"><p class="hint">Pick a tool. Each one downloads the first time you open it, and the list at the bottom shows what has been fetched.</p></div></div>
+<div id="log">Downloaded: nothing yet</div>
+<script type="module">
+import {createHost} from './core/host.js';
+const $=id=>document.getElementById(id),got=[];
+let manifest;
+try{manifest=await (await fetch('manifest.json')).json()}
+catch(e){$('main').textContent='Serve this folder over http (for example: python3 -m http.server), because browsers block modules from file://.';throw e}
+const host=createHost({manifest,onLog:m=>{got.push(m);$('log').textContent='Downloaded: '+got.join(' · ')}});
+let inst=null;
+$('nav').innerHTML=Object.entries(manifest.modules).map(([id,m])=>`<button data-id="${id}">${m.label}</button>`).join('');
+$('nav').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+ if(inst&&inst.unmount)inst.unmount();$('main').innerHTML='';
+ document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));
+ try{inst=await host.mount(b.dataset.id,$('main'))}catch(err){$('main').textContent=err.message}};
+$('rs').onclick=()=>{host.reset();location.reload()};
+</script></body></html>

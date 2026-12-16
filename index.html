@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Design Workbooks recorder</title>
-<meta name="dw-recorder-version" content="2026-12-10.1300">
+<meta name="dw-recorder-version" content="2026-12-16.1000">
 <!--
   DESIGN WORKBOOKS RECORDER
   Google's Apps Script page is not allowed to use the microphone or record the screen, so the app opens this
@@ -23,6 +23,8 @@
   Voice-over clip (FR139, 2 Dec 2026, recorder 2026-12-02.0300): mode=voiceclip; after dw-vo-ready the app sends the video
   plus {segs, from, until, own, duck, music}; this tab plays the finished video from `from` (background quiet) and records
   the microphone only, up to `until`. The clip goes back as an audio recording.
+  FR230 (16 Dec 2026, recorder 2026-12-16.1000): the timelapse's floating window is one slim row (time, pictures, Pause,
+  Finish); the latest picture opens under it with the arrow, and is folded away on this page too.
   Photo (FR188, 10 Dec 2026, recorder 2026-12-10.1300): mode=photo; one picture from the camera (e.g. a sketch or model to
   trace in Vellum). Sends {type:'dw-ph-ready',id,v} when it opens; 3-second countdown, camera choice when there are several,
   Take again / Use this photo. Goes back as {type:'dw-rec',mode:'photo',blob:image/jpeg}.
@@ -57,13 +59,13 @@ textarea{width:100%;font:inherit;font-size:15px;border:1px solid var(--line);bor
 <script>(function(){ var u=navigator.userAgent||''; var chromium=/Chrome\x2f|CriOS\x2f|Edg\x2f|OPR\x2f/.test(u); if(!chromium){ var e=document.getElementById('cwarn'); if(e) e.hidden=false; } })();</script>
   <div id="app" class="card" aria-live="polite"></div>
   <p class="meta" style="margin-top:14px">Nothing is saved on this page: the recording goes straight back to your workbook, or to your computer if you press Save the file. <a href="check.html" target="_blank" rel="noopener">Check this device</a></p>
-  <p class="meta" id="recver" style="margin-top:10px;font-size:12px">Recorder version 2026-12-10.1300</p>
+  <p class="meta" id="recver" style="margin-top:10px;font-size:12px">Recorder version 2026-12-16.1000</p>
 </main>
 <script>
 (function(){
 'use strict';
 const Q=new URLSearchParams(location.search);
-const VER='2026-12-10.1300';
+const VER='2026-12-16.1000';
 const MODE=['screen','camera','voice','voiceover','voiceclip','timelapse','photo'].includes(Q.get('mode'))?Q.get('mode'):'voice';
 const MAX=Math.max(10,Math.min(MODE==='timelapse'?4*3600:3600,+Q.get('max')||(MODE==='timelapse'?5400:180)));
 const ID=String(Q.get('id')||'').slice(0,40);
@@ -339,27 +341,40 @@ async function tlKeep(src,w,h){ if(!w||!h) return; const now=Date.now(); TL.last
   const f={b:blob,w:cw,h:ch,at:now}; TL.frames.push(f); tlFramePut(f);
   if(!TL.thumbUrl||TL.frames.length%5===1){ if(TL.thumbUrl) URL.revokeObjectURL(TL.thumbUrl); TL.thumbUrl=URL.createObjectURL(blob); [$('#tlthumb'),TL.pip&&TL.pip.document.getElementById('pthumb')].forEach(im=>{ if(im) im.src=TL.thumbUrl; }); }
   if(TL.frames.length>=TL_MAXF){ const drop=TL.frames.filter((f,i)=>i%2===1); TL.frames=TL.frames.filter((f,i)=>i%2===0); TL.gap*=2; tlFramesDel(drop.map(f=>f.k)); tlMetaPut(); } }
-function tlPause(on){ if(on&&!TL.pauseAt){ TL.pauseAt=Date.now(); } else if(!on&&TL.pauseAt){ TL.paused+=Date.now()-TL.pauseAt; TL.pauseAt=0; TL.askAt=tlSecs()+TL_ASK; }
-  const t=TL.pauseAt?'▶ Carry on':'❚❚ Pause'; [$('#pause'),TL.pip&&TL.pip.document.getElementById('ppause')].forEach(b=>{ if(b) b.textContent=t; }); tlMetaPut(); }
+function tlPause(on){ if(on&&!TL.pauseAt){ TL.pauseAt=Date.now(); } else if(!on&&TL.pauseAt){ const a=$('#tlask'); if(a&&!TL.asking){ a.hidden=true; a.innerHTML=''; } TL.paused+=Date.now()-TL.pauseAt; TL.pauseAt=0; TL.askAt=tlSecs()+TL_ASK; }
+  const t=TL.pauseAt?'▶ Carry on':'❚❚ Pause'; const b=$('#pause'); if(b) b.textContent=t; tlPipState(); tlMetaPut(); }
 /* every hour of recording: "Still recording?" here and in the floating window; no answer in 2 minutes pauses it */
 function tlAsk(){ if(TL.asking) return; TL.asking=Date.now(); const html=`<b>Still recording?</b> <button class="btn primary" data-tlyes>Yes, carry on</button>`;
   const a=$('#tlask'); if(a){ a.hidden=false; a.innerHTML=html; }
   const pd=TL.pip&&TL.pip.document, pa=pd&&pd.getElementById('pask'); if(pa){ pa.hidden=false; pa.innerHTML=html; }
-  [a,pa].forEach(x=>{ const b=x&&x.querySelector('[data-tlyes]'); if(b) b.onclick=tlAnswered; }); }
-function tlAnswered(){ TL.asking=0; TL.askAt=tlSecs()+TL_ASK; [$('#tlask'),TL.pip&&TL.pip.document.getElementById('pask')].forEach(x=>{ if(x){ x.hidden=true; x.innerHTML=''; } }); }
+  [a,pa].forEach(x=>{ const b=x&&x.querySelector('[data-tlyes]'); if(b) b.onclick=tlAnswered; }); tlPipState(); }
+function tlAnswered(){ TL.asking=0; TL.askAt=tlSecs()+TL_ASK; [$('#tlask'),TL.pip&&TL.pip.document.getElementById('pask')].forEach(x=>{ if(x){ x.hidden=true; x.innerHTML=''; } }); tlPipState(); }
 function tlNoAnswer(){ TL.asking=0; tlPause(true); const m='<span>No answer, so it is paused. Press Carry on when you are back.</span>';
-  [$('#tlask'),TL.pip&&TL.pip.document.getElementById('pask')].forEach(x=>{ if(x){ x.hidden=false; x.innerHTML=m; } }); }
-/* the floating window (Chrome / Edge 116+): latest picture, time, Pause / Finish */
+  const a=$('#tlask'); if(a){ a.hidden=false; a.innerHTML=m; } const pa=TL.pip&&TL.pip.document.getElementById('pask'); if(pa){ pa.hidden=true; pa.innerHTML=''; } tlPipState(); }
+/* the floating window (Chrome / Edge 116+). FR230: one slim row (time, pictures, Pause, Finish); the latest picture opens under
+   it with the arrow. It turns amber when something needs the student: paused, sharing stopped, or no new picture for a minute. */
+const TL_PW=340, TL_PH=52, TL_PPIC=170;
+function tlPipState(){ const w=TL.pip; if(!w||w.closed) return; const d=w.document, g=id=>d.getElementById(id); if(!g('prow')) return;
+  const s=tlSecs(), gone=TL.on&&!TL.pauseAt&&!TL.ended?Math.round((Date.now()-TL.lastFrameAt)/1000):0, quiet=gone>=60;
+  g('ptime').textContent=(!TL.on?'':TL.pauseAt?'❚❚ ':'🔴 ')+fmt(s);
+  g('pn').textContent=!TL.on?'not started yet':TL.ended?'sharing has stopped':TL.pauseAt?'paused':quiet?'⚠ no picture':TL.frames.length+' pics';
+  g('pn').title=TL.ended?'Press Finish to make the video, or close the recorder tab and carry on next lesson.':quiet?'No new picture for '+fmt(gone)+'. Is the window you are recording minimised? (It can also mean that nothing in it has moved.)':TL.frames.length+' pictures taken';
+  g('ppause').textContent=TL.pauseAt?'▶ Go on':'❚❚ Pause'; g('ppause').disabled=!TL.on; g('ppause').hidden=!!TL.ended; g('pfin').disabled=!TL.on;
+  g('prow').hidden=!!TL.asking; d.body.classList.toggle('warn',!!(TL.pauseAt||quiet||TL.ended||TL.asking));
+  g('ppic').hidden=!TL.pipPic; d.body.classList.toggle('pic',!!TL.pipPic); const b=g('pmore'); b.textContent=TL.pipPic?'▴':'▾'; b.title=TL.pipPic?'Hide the picture':'Show the latest picture'; b.setAttribute('aria-label',b.title); b.setAttribute('aria-expanded',String(!!TL.pipPic)); }
 async function tlPip(){ if(!window.documentPictureInPicture) return; try{ if(TL.pip&&!TL.pip.closed){ TL.pip.focus(); return; }
-  const w=await documentPictureInPicture.requestWindow({width:300,height:250}); TL.pip=w; const d=w.document;
-  d.body.innerHTML=`<style>body{margin:0;font:14px system-ui,sans-serif;background:#15212B;color:#fff;display:grid;gap:6px;padding:8px}img{width:100%;height:120px;object-fit:contain;background:#000;border-radius:6px}.r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}button{font:inherit;border:0;border-radius:6px;padding:6px 10px;cursor:pointer}.p{background:#2459A8;color:#fff}#pask{background:#FBEAD0;color:#15212B;border-radius:6px;padding:6px}</style>
-    <img id="pthumb" alt=""><div class="r"><b id="ptime">🔴 0:00</b><span id="pn"></span></div><div id="pask" hidden></div><div class="r"><button id="ppause">${TL.pauseAt?'▶ Carry on':'❚❚ Pause'}</button><button class="p" id="pfin">■ Finish</button></div>`;
-  if(TL.thumbUrl) d.getElementById('pthumb').src=TL.thumbUrl;
-  d.getElementById('ppause').onclick=()=>tlPause(!TL.pauseAt); d.getElementById('pfin').onclick=()=>{ try{ w.close(); }catch(e){} window.focus(); tlStop(); };
+  const w=await documentPictureInPicture.requestWindow({width:TL_PW,height:TL_PH+(TL.pipPic?TL_PPIC:0)}); TL.pip=w; const d=w.document; d.title='Timelapse';
+  d.body.innerHTML=`<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;height:100vh;display:flex;flex-direction:column;font:13px system-ui,sans-serif;background:#15212B;color:#fff}body.warn{background:#FBEAD0;color:#15212B}.r{display:flex;gap:5px;align-items:center;flex:1 0 ${TL_PH}px;padding:0 6px;white-space:nowrap}body.pic .r{flex-grow:0}#ptime{font-variant-numeric:tabular-nums}#pn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px}button{font:inherit;border:0;border-radius:6px;padding:5px 8px;cursor:pointer;background:#E3E9EE;color:#15212B}button:disabled{opacity:.5;cursor:default}.p,.primary{background:#2459A8;color:#fff}button:focus-visible{outline:2px solid #7FB0F5;outline-offset:1px}#pask b{flex:1}#ppic{padding:0 6px 6px;flex:1;min-height:0}#ppic img{width:100%;height:100%;object-fit:contain;background:#000;border-radius:6px;display:block}</style>
+    <div class="r" id="pask" role="alert" hidden></div><div class="r" id="prow"><b id="ptime"></b><span id="pn"></span><button id="ppause"></button><button class="p" id="pfin">■ Finish</button><button id="pmore"></button></div>
+    <div id="ppic" hidden><img id="pthumb" alt="The latest picture"></div>`;
+  if(TL.thumbUrl) d.getElementById('pthumb').src=TL.thumbUrl; tlPipState();
+  d.getElementById('ppause').onclick=()=>{ tlPause(!TL.pauseAt); tlPipState(); }; d.getElementById('pfin').onclick=()=>{ try{ w.close(); }catch(e){} window.focus(); tlStop(); };
+  d.getElementById('pmore').onclick=()=>{ TL.pipPic=!TL.pipPic; tlPipState(); try{ w.resizeBy(0,TL.pipPic?TL_PPIC:-TL_PPIC); }catch(e){} };
   w.addEventListener('pagehide',()=>{ TL.pip=null; }); }catch(e){ const n=$('#tln'); if(n) n.textContent='The floating window could not open: '+(e.message||e); } }
 function tlRun(disp){ S.disp=disp; S.streams.push(disp); const track=disp.getVideoTracks()[0];
-  TL.t0=Date.now(); TL.paused=0; TL.pauseAt=0; TL.last=0; TL.sig=null; TL.on=true; TL.lastFrameAt=Date.now(); TL.started=TL.started||Date.now(); TL.askAt=TL.prev+TL_ASK; TL.asking=0; tlMetaPut();
-  track.addEventListener('ended',()=>{ if(TL.on){ tlPause(true); tlStopStreams(); tlShowEnded(); } });
+  TL.t0=Date.now(); TL.paused=0; TL.pauseAt=0; TL.last=0; TL.sig=null; TL.on=true; TL.lastFrameAt=Date.now(); TL.started=TL.started||Date.now(); TL.askAt=TL.prev+TL_ASK; TL.asking=0; TL.ended=false; tlMetaPut();
+  track.addEventListener('ended',()=>{ if(TL.on){ TL.ended=true; tlPause(true); tlStopStreams(); tlShowEnded(); } });
+  tlPipState();
   if(window.MediaStreamTrackProcessor){ try{ const rd=new MediaStreamTrackProcessor({track}).readable.getReader(); S.tlReader=rd;
       (async()=>{ while(TL.on){ const {value:f,done}=await rd.read(); if(done||!f) break; try{ await tlKeep(f,f.displayWidth,f.displayHeight); }catch(e){} f.close(); } })(); }
     catch(e){ tlFallback(disp); } }
@@ -368,7 +383,8 @@ function tlRun(disp){ S.disp=disp; S.streams.push(disp); const track=disp.getVid
     <p class="meta" id="tln">Taking a picture every ${TL.every} s${TL.cam?' with the camera':TL.label?' of '+esc(tlWin(TL.label)):''}.</p>${TL.cam?'<p class="meta">📷 Point the camera at your work and keep it still (lean the laptop or use a stand). Every picture is kept.</p>':''}
     ${window.documentPictureInPicture?'':'<p class="meta">This browser can’t show a small floating window. While it records, this tab’s title shows 🔴 and the time, and the browser shows that it is sharing a window.</p>'}
     <div class="msg warn" id="tlask" hidden></div>
-    <img id="tlthumb" alt="The latest picture" style="width:100%;max-height:40vh;object-fit:contain;border-radius:10px;border:1px solid var(--line);margin-top:8px;background:var(--bg)">
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:15px">Show the latest picture <span class="meta">(to check it is recording the right window)</span></summary>
+    <img id="tlthumb" alt="The latest picture" style="width:100%;max-height:40vh;object-fit:contain;border-radius:10px;border:1px solid var(--line);margin-top:8px;background:var(--bg)"></details>
     <p class="meta">You can go back to your program now. Leave this tab open. At the end of the lesson press <b>Pause</b> and close this tab to carry on next lesson (the pictures stay on this computer), or <b>Finish</b> to make the video now.</p>
     <div class="acts"><button class="btn" id="pause">❚❚ Pause</button>${window.documentPictureInPicture?'<button class="btn" id="pip">⧉ Floating window</button>':''}<button class="btn primary" id="stop">■ Finish and make the video</button><button class="btn" id="cancel">Throw away</button></div>`);
   if(TL.thumbUrl) $('#tlthumb').src=TL.thumbUrl; else if(TL.frames.length){ TL.thumbUrl=URL.createObjectURL(TL.frames[TL.frames.length-1].b); $('#tlthumb').src=TL.thumbUrl; }
@@ -379,7 +395,7 @@ function tlRun(disp){ S.disp=disp; S.streams.push(disp); const track=disp.getVid
     if(t) t.textContent=fmt(s); if(b) b.style.width=Math.min(100,100*s/MAX)+'%';
     const st=`${TL.frames.length} pictures${TL.pauseAt?' · paused':''}${hidden?' · no new picture for '+Math.round((Date.now()-TL.lastFrameAt)/1000)+' s: is the window minimised?':''}${TL.skipped?' · '+TL.skipped+' skipped (nothing changed)':''}`;
     if(n) n.textContent=st; document.title=(TL.pauseAt?'❚❚ ':'🔴 ')+fmt(s)+' · '+title;
-    const pd=TL.pip&&!TL.pip.closed&&TL.pip.document; if(pd){ const pt=pd.getElementById('ptime'), pn=pd.getElementById('pn'); if(pt) pt.textContent=(TL.pauseAt?'❚❚ ':'🔴 ')+fmt(s); if(pn) pn.textContent=TL.frames.length+' pictures'; }
+    tlPipState();
     if(!TL.pauseAt&&!TL.asking&&s>=TL.askAt) tlAsk(); if(TL.asking&&Date.now()-TL.asking>TL_ASKWAIT*1000) tlNoAnswer();
     if(s%10===0) tlMetaPut(); if(s>=MAX&&TL.on) tlStop(); },1000); }
 function tlShowEnded(){ const a=$('#tlask'); if(a){ a.hidden=false; a.innerHTML='<span>Sharing stopped. Press <b>Finish</b> to make the video, or close this tab and carry on next lesson.</span>'; } const p=$('#pause'); if(p) p.disabled=true; }
